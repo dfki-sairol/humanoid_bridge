@@ -205,6 +205,17 @@ spatial:
     trajectory_id: right_arm_plan
     tip_link: right_wrist_yaw_link
 
+hand_cameras:
+  rgb_hz: 3.0
+  depth_hz: 2.0
+  max_rgb_width: 640
+  left:
+    rgb_topic: null
+    depth_topic: null
+  right:
+    rgb_topic: null
+    depth_topic: null
+
 head_camera:
   video_topic: null
   video_height: 360

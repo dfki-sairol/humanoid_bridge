@@ -43,6 +43,21 @@ h1-2-viewer --demo --serve
 本机配置同时启用彩色深度点云：仅配对同时间戳、同光学坐标和同尺寸的 RGB／对齐深度，按相同像素取真实颜色。配对缓存每路最多 4 帧，缺失或未配对的图像不用于点云上色；可独立关闭 head_camera.colorize_depth 恢复单色深度层。
 相机内部外参与光学轴采用驱动 TF，URDF camera_link 到驱动 head_link 暂按原装安装位置同原点同轴连接，尚未做实物外参标定。原厂 `/frontvideostream` 方式仍可通过 h1_2_mid360.yaml 选择，使用该方式需安装视频额外依赖 `python -m pip install -e '.[video]'`。PC4 启动命令、接口和安装假设详见 [头部相机说明](docs/HEAD_CAMERA.md)。
 
+## 手部相机
+
+PC4 使用同一套 RealSense 驱动，分别以 `camera_namespace:=camera camera_name:=left` 和 `camera_name:=right` 启动。当前左手序列号为 `420222071645`，右手为 `339222071171`；通过 `serial_no:=_序列号` 固定对应关系。两台均为 D435i，共用 USB 2 上行，当前按 `640x480x6` 启动彩色和深度，启用 `align_depth.enable:=true`，关闭 `pointcloud.enable`。
+
+`h1_2_viewer/config/h1_2_live.yaml` 和可编辑模型的 `viewer.yaml` 已配置以下订阅；其他配置默认关闭手部相机。相机启动命令仅在 PC4 执行，查看器仅订阅数据。
+
+| 窗口 | ROS 话题 | 消息类型 |
+|---|---|---|
+| 左手彩色 | `/camera/left/color/image_raw` | `sensor_msgs/msg/Image` |
+| 右手彩色 | `/camera/right/color/image_raw` | `sensor_msgs/msg/Image` |
+| 左手深度 | `/camera/left/aligned_depth_to_color/image_raw` | `sensor_msgs/msg/Image` |
+| 右手深度 | `/camera/right/aligned_depth_to_color/image_raw` | `sensor_msgs/msg/Image` |
+
+`hand_cameras` 可单独配置每只手的 `rgb_topic`、`depth_topic`，设为 `null` 关闭该路订阅。彩色默认显示 3Hz、深度 2Hz，每路只保留最新样本，并在解码前限频；彩色 JPEG 编码，最大宽度 640。深度支持 `16UC1` 毫米和 `32FC1` 米，零值保留为无效深度。各路图像独立显示，不要求彩色和深度同时到达；此接口不生成手部三维点云，不依赖手部相机外参。连接状态页分别显示四路数据状态。
+
 ## 显示性能与语言
 
 默认使用原始外观网格，`model.mesh_face_limit: 0`。此前的减面会使部分肘、肩、髋部尺寸损失，已取消默认启用。
@@ -91,7 +106,7 @@ h1-2-viewer --config models/custom/h1_2/viewer.yaml --demo
 不使用 `--demo` 时，不会自动生成相机数据。
 
 本项目是 editable 安装，修改后重新运行上述命令即可，不需重新编译 bridge。
-默认展开左侧 Blueprint 图层栏，点击场景实体旁的眼睛控制显示；雷达为 `robot/sensors/lidar`，头部深度点云为 `robot/sensors/head_depth`。头部二维深度图放在 Debug 页。手部 RGB 沿用 camera 接口，真实 ROS 图像驱动接入仍需配置适配。
+默认展开左侧 Blueprint 图层栏，点击场景实体旁的眼睛控制显示；雷达为 `robot/sensors/lidar`，头部深度点云为 `robot/sensors/head_depth`。头部二维深度图放在 Debug 页。左右手彩色图在主界面下方显示，对齐深度图分别位于 Debug 页；手部深度不投影到三维场景。
 若已有旧 Rerun 窗口仍显示旧布局，关闭旧窗口再运行，或在 Viewer 中恢复默认 Blueprint。
 
 ## 文件在哪里、改什么

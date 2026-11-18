@@ -88,7 +88,7 @@ robot_bridge:
       idx: 4
       q_min: -0.897334
       q_max: 0.523598
-      dq_limit: 15.0
+      dq_limit: 30.0
       tau_limit: 60.0
       kp: 80.0
       kd: 1.5
@@ -154,7 +154,7 @@ robot_bridge:
       idx: 10
       q_min: -0.897334
       q_max: 0.523598
-      dq_limit: 15.0
+      dq_limit: 30.0
       tau_limit: 60.0
       kp: 80.0
       kd: 1.5

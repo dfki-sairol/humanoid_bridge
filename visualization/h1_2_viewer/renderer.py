@@ -23,6 +23,8 @@ class Dashboard:
         self.last = {}
         self.counts = {'body': 0, 'lidar': 0, 'hands': 0, 'body_target': 0, 'hand_target': 0, 'imu': 0,
                        'head_rgb': 0, 'head_depth': 0}
+        self.counts.update({f'camera_{side}_{kind}': 0
+                            for side in ('left', 'right') for kind in ('rgb', 'depth')})
         self.errors = {}
         self.lidar_frame = None
         self.lidar_points = 0
@@ -138,9 +140,33 @@ class Dashboard:
             raise ValueError('Depth must match RGB dimensions and contain finite positive meters')
         self.timestamp(elapsed)
         for kind in ('rgb', 'depth'):
+            self.accept(f'camera_{side}_{kind}')
             rr.log(f'cameras/{side}/{kind}/waiting', rr.Clear(recursive=False))
         self.image(f'cameras/{side}/rgb/image', rgb)
         self.image(f'cameras/{side}/depth/image', depth, depth=True)
+
+    def hand_image(self, side, kind, pixels):
+        if side not in ('left', 'right') or kind not in ('rgb', 'depth'):
+            raise ValueError('Expected left/right wrist RGB or depth')
+        pixels = np.asarray(pixels)
+        if kind == 'rgb' and (pixels.dtype != np.uint8 or pixels.ndim != 3 or pixels.shape[2] != 3):
+            raise ValueError('Wrist RGB must be HxWx3 uint8')
+        if kind == 'depth' and pixels.ndim != 2:
+            raise ValueError('Wrist depth must be HxW meters; zero denotes missing depth')
+        self.timestamp()
+        rr.log(f'cameras/{side}/{kind}/waiting', rr.Clear(recursive=False))
+        path = f'cameras/{side}/{kind}/image'
+        if kind == 'rgb':
+            self.rgb_image(path, pixels, self.profile.settings['hand_cameras']['max_rgb_width'])
+        else:
+            self.image(path, pixels, depth=True)
+
+    def rgb_image(self, path, rgb, max_width):
+        if rgb.shape[1] > max_width:
+            from PIL import Image
+            rgb = np.asarray(Image.fromarray(rgb).resize(
+                (max_width, max(1, round(rgb.shape[0] * max_width / rgb.shape[1])))))
+        rr.log(path, rr.Image(rgb).compress(jpeg_quality=80))
 
     def image(self, path, pixels, *, depth=False):
         pixels = np.asarray(pixels)
@@ -169,13 +195,8 @@ class Dashboard:
         self.accept('head_rgb')
         if not self.due('head_rgb', self.profile.settings['head_camera']['rgb_hz'], elapsed):
             return
-        limit = self.profile.settings['head_camera']['max_rgb_width']
-        if rgb.shape[1] > limit:
-            # Only the 2D display image is resized; source calibration/depth are untouched.
-            from PIL import Image
-            rgb = np.asarray(Image.fromarray(rgb).resize((limit, max(1, round(rgb.shape[0]*limit/rgb.shape[1])))))
         self.timestamp(elapsed)
-        rr.log('cameras/head/rgb', rr.Image(rgb).compress(jpeg_quality=80))
+        self.rgb_image('cameras/head/rgb', rgb, self.profile.settings['head_camera']['max_rgb_width'])
 
     def due(self, stream, hz, elapsed=None):
         now = time.monotonic() if elapsed is None else elapsed
@@ -294,6 +315,9 @@ class Dashboard:
         head = self.profile.settings['head_camera']
         enabled['head_rgb'] = bool(head['video_topic'] or head['rgb_topic'])
         enabled['head_depth'] = bool(head['depth_topic'])
+        for side in ('left', 'right'):
+            for kind in ('rgb', 'depth'):
+                enabled[f'camera_{side}_{kind}'] = bool(self.profile.settings['hand_cameras'][side][kind + '_topic'])
         for stream in self.counts:
             if not enabled[stream] and not self.demo:
                 state = '已禁用' if self.zh else 'DISABLED in profile'
@@ -302,7 +326,10 @@ class Dashboard:
             else:
                 age = now - self.last[stream]
                 state = (f'{"数据过期" if age > self.stale_after else "在线"} · {age:.1f} 秒前' if self.zh else f'{"STALE" if age > self.stale_after else "LIVE"} — age {age:.1f}s')
-            label = {'body': '关节反馈', 'lidar': '雷达', 'hands': '双手反馈', 'body_target': '身体目标', 'hand_target': '双手目标', 'imu': '身体 IMU', 'head_rgb': '头部彩色图像', 'head_depth': '头部深度图'}[stream] if self.zh else stream
+            labels = {'body': '关节反馈', 'lidar': '雷达', 'hands': '双手反馈', 'body_target': '身体目标', 'hand_target': '双手目标', 'imu': '身体 IMU', 'head_rgb': '头部彩色图像', 'head_depth': '头部深度图',
+                      'camera_left_rgb': '左手彩色图像', 'camera_left_depth': '左手深度图',
+                      'camera_right_rgb': '右手彩色图像', 'camera_right_depth': '右手深度图'}
+            label = labels[stream] if self.zh else stream
             lines.append(f'- {label}: {state}; {self.counts[stream]} samples')
         lines += [f'- Rejected {stream}: {error}' for stream, error in self.errors.items()]
         rr.log('panels/status', rr.TextDocument('\n\n'.join(lines), media_type='text/markdown'))

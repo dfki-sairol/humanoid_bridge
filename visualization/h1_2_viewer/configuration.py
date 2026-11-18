@@ -104,6 +104,16 @@ def load_profile(config=None, urdf=None):
             raise ValueError(f'layout.{key} must have two positive finite values')
     if not math.isfinite(layout['lidar_point_radius']) or layout['lidar_point_radius'] <= 0:
         raise ValueError('layout.lidar_point_radius must be positive')
+    hands = settings['hand_cameras']
+    for key in ('rgb_hz', 'depth_hz'):
+        if not math.isfinite(hands[key]) or not 0 < hands[key] <= 60:
+            raise ValueError(f'hand_cameras.{key} must be in (0,60]')
+    if isinstance(hands['max_rgb_width'], bool) or not isinstance(hands['max_rgb_width'], int) or hands['max_rgb_width'] < 1:
+        raise ValueError('hand_cameras.max_rgb_width must be positive')
+    for side in ('left', 'right'):
+        for key, topic in hands[side].items():
+            if topic is not None and (not isinstance(topic, str) or not topic):
+                raise ValueError(f'hand_cameras.{side}.{key} must be null or a nonempty topic')
     head = settings['head_camera']
     if not isinstance(head['colorize_depth'], bool):
         raise ValueError('head_camera.colorize_depth must be boolean')

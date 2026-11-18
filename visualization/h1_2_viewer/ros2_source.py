@@ -42,6 +42,8 @@ class DashboardNode(Node):
         attach(self, dashboard, profile)
         from .head_camera_ros import attach as attach_head
         attach_head(self, dashboard, profile)
+        from .hand_camera_ros import attach as attach_hands
+        attach_hands(self, profile)
         from .native_video import attach as attach_video
         attach_video(self, profile)
         from .client_observer import attach
@@ -61,6 +63,8 @@ class DashboardNode(Node):
             pending, self.pending = self.pending, {}
         self.client_pending = {}
         for stream, msg in pending.items():
+            if stream.startswith('camera_'):
+                continue
             if stream in ('body_target', 'hand_target'):
                 self.client_pending[stream] = msg
                 continue
@@ -91,6 +95,8 @@ class DashboardNode(Node):
         drain(self, self.dashboard, self.profile)
         from .head_camera_ros import drain as drain_head
         drain_head(self, self.dashboard, self.profile)
+        from .hand_camera_ros import drain as drain_hands
+        drain_hands(pending, self.dashboard, self.profile)
         from .client_observer import drain as drain_client
         drain_client(self, self.dashboard, self.profile)
 

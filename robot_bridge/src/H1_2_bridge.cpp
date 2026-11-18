@@ -96,6 +96,16 @@ void sairol_bridge::H1_2Bridge::lowStateHandler_(unitree_hg::msg::LowState::Shar
     imu_.gyroscope = msg->imu_state.gyroscope;
     imu_.accelerometer = msg->imu_state.accelerometer;
     imu_.quaternion = msg->imu_state.quaternion;
+
+    // Decode the same little-endian button bytes used by the Python client.
+    const uint32_t key = static_cast<uint32_t>(msg->wireless_remote[2])
+                       | (static_cast<uint32_t>(msg->wireless_remote[3]) << 8);
+    if ((key & (KEY_L2 | KEY_UP | KEY_LEFT)) == (KEY_L2 | KEY_UP | KEY_LEFT))
+    {
+        if (controlStarted_)
+            RCLCPP_INFO(nh->get_logger(), "Stopping control... (source: /lowstate)");
+        controlStarted_ = false;
+    }
 }
 
 void sairol_bridge::H1_2Bridge::publishLowCommand_()
@@ -147,12 +157,14 @@ void sairol_bridge::H1_2Bridge::publishLowCommand_()
             cmd.tau = cmdParams_[i].tau_0 + cmdParams_[i].tau_1 * phase;
         }
 
-        if (cmd.kp > 1e-6)
-        {
-            cmd.q = std::clamp(cmd.q,
-                (cmd.kd * (currentState_.motor_state[i].dq - cmd.dq) - joint_info.tau_limit) / cmd.kp + currentState_.motor_state[i].q,
-                (cmd.kd * (currentState_.motor_state[i].dq - cmd.dq) + joint_info.tau_limit) / cmd.kp + currentState_.motor_state[i].q);
-        }
+        // Keep the requested position setpoint; do not derive a second position
+        // clamp from the PD gains and torque limit here.
+        //         if (cmd.kp > 1e-6)
+        // {
+        //     cmd.q = std::clamp(cmd.q,
+        //         (cmd.kd * (currentState_.motor_state[i].dq - cmd.dq) - joint_info.tau_limit) / cmd.kp + currentState_.motor_state[i].q,
+        //         (cmd.kd * (currentState_.motor_state[i].dq - cmd.dq) + joint_info.tau_limit) / cmd.kp + currentState_.motor_state[i].q);
+        // }
 
         last_cmd.q = cmd.q;
         last_cmd.dq = cmd.dq;

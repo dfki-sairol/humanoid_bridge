@@ -49,6 +49,8 @@ def blueprint(profile, demo=False):
             row_shares=[.45, .35, .20], name='IMU'),
         rrb.TextDocumentView(origin='/panels/sensors', name=tr('Sensors')),
         rrb.Spatial2DView(origin='/cameras/head/depth', name=tr('Head · Depth')),
+        rrb.Spatial2DView(origin='/cameras/left/depth', name=tr('Left hand · Depth')),
+        rrb.Spatial2DView(origin='/cameras/right/depth', name=tr('Right hand · Depth')),
         name=tr('Debug'), active_tab=0)
     return rrb.Blueprint(
         rrb.Tabs(observation, diagnostics, active_tab=0, name=tr('H1-2')),

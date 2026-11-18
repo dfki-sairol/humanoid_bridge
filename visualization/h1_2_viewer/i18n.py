@@ -2,6 +2,7 @@
 ZH = {
     'H1-2 · Scene': 'H1-2 · 三维场景', 'Head · RGB': '头部 · 彩色图像',
     'Left hand · RGB': '左手 · 彩色图像', 'Right hand · RGB': '右手 · 彩色图像',
+    'Left hand · Depth': '左手 · 深度图', 'Right hand · Depth': '右手 · 深度图',
     'Head · Depth': '头部 · 深度图', 'Observe': '主界面', 'Debug': '调试',
     'Connection': '连接状态', 'Joints': '关节', 'Hands': '双手反馈',
     'Joint values': '关节数值', 'Frames': '坐标变换', 'Sensors': '传感器',

@@ -12,6 +12,13 @@ head_camera:
   colorize_depth: true
   rgbd_tolerance_ms: 0.0
   stride: 8
+hand_cameras:
+  left:
+    rgb_topic: /camera/left/color/image_raw
+    depth_topic: /camera/left/aligned_depth_to_color/image_raw
+  right:
+    rgb_topic: /camera/right/color/image_raw
+    depth_topic: /camera/right/aligned_depth_to_color/image_raw
 attitude:
   enabled: true
   imu_frame: imu_link

@@ -266,11 +266,11 @@ class RobotClient:
             low_state_handler = self._low_state_handler_unitree
             # joy_handler = self._joy_handler_unitree
             
-            self._default_pos = np.array([0.0, -0.2,  0.0,  0.5, -0.3, 0.0,
-                                          0.0, -0.2,  0.0,  0.5, -0.3, 0.0,
+            self._default_pos = np.array([0.0, -0.40, 0.0, 0.70, -0.45, 0.0,
+                                          0.0, -0.40, 0.0, 0.70, -0.45, 0.0,
                                           0.0,
-                                          0.28, 0.0,  0.0,  0.52, 0.0, 0.0, 0.0,
-                                          0.28, 0.0,  0.0,  0.52, 0.0, 0.0, 0.0]) 
+                                          0.28, 0.25, -0.10, 0.68, 0.0, 0.0, 0.0,
+                                          0.28, -0.25, 0.10, 0.68, 0.0, 0.0, 0.0]) 
                                            
    
             self._default_kp = np.array([200, 200, 200, 300, 80, 40,
