@@ -506,7 +506,9 @@ class RobotClient:
         for i, joint in enumerate(msg.joints[:active_count]):
             values = (joint.position, joint.velocity, joint.effort)
             numeric_valid = np.all(np.isfinite(values)) and np.all(np.abs(values) <= max_value)
-            if joint.error_code != 0 or not numeric_valid:
+            # AgiBot-approved brake-zone/overspeed warnings; match X2_bridge.cpp.
+            # 0x7001 and all other nonzero codes remain blocking.
+            if joint.error_code not in (0, 0xF100, 0xF101, 0x7310) or not numeric_valid:
                 self.node.get_logger().error(
                     f"Rejected /aima/hal/joint/{group_name}/state joints[{i}] name={joint.name} "
                     f"error_code={joint.error_code} (0x{joint.error_code:04X}) numeric_valid={str(numeric_valid).lower()} "

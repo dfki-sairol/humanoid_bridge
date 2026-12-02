@@ -66,6 +66,9 @@ class RearmTest(unittest.TestCase):
         self.config = yaml.safe_load(self.config_path.read_text())["robot_bridge"]["ros__parameters"]
         self.q = list(self.config["ready_q"])
         self.feedback = True
+        self.error_codes = {}
+        self.group_states = {}
+        self.feedback_velocity = 0.0
         self.commands = []
         self.groups = {}
         for group, start, end in (("leg", 0, 12), ("waist", 12, 15), ("arm", 15, 29), ("head", 29, 30)):
@@ -111,6 +114,9 @@ class RearmTest(unittest.TestCase):
             msg = JointStateArray()
             msg.header.stamp = self.node.get_clock().now().to_msg()
             msg.joints = [JointState(name=self.config["joint_names"][i], position=self.q[i]) for i in range(start, end)]
+            msg.state.value = self.group_states.get(group, 0)
+            msg.joints[0].error_code = self.error_codes.get(group, 0)
+            msg.joints[0].velocity = self.feedback_velocity
             if group == "head":
                 msg.joints.append(JointState(name="head_pitch_joint"))
             pub.publish(msg)
@@ -148,6 +154,43 @@ class RearmTest(unittest.TestCase):
         self.assertTrue(reply.success, reply.message)
         self.spin(0.1)
         self.assertTrue(any(j.stiffness > 0 for j in self.commands[-1].joints))
+
+    def test_vendor_warnings_allow_start_and_keep_control_active(self):
+        request = SetDefaultPosition.Request(default_position=self.q)
+        for code in (0xF100, 0xF101, 0x7310):
+            with self.subTest(code=hex(code)):
+                self.error_codes = dict.fromkeys(self.groups, code)
+                self.spin(0.1)
+                reply = self.call(self.start, request)
+                self.assertTrue(reply.success, reply.message)
+                self.spin(0.15)
+                self.assertTrue(any(j.stiffness > 0 for j in self.commands[-1].joints))
+                self.assertTrue(self.call(self.stop, Trigger.Request()).success)
+
+    def test_encoder_and_unknown_errors_stop_and_require_explicit_rearm(self):
+        request = SetDefaultPosition.Request(default_position=self.q)
+        for code in (0x7001, 0xF102, 0x7311):
+            with self.subTest(code=hex(code)):
+                self.assertTrue(self.call(self.start, request).success)
+                self.error_codes = dict(leg=code, arm=0xF100)
+                self.spin(0.15)
+                self.assertTrue(all(j.stiffness == 0 for j in self.commands[-1].joints))
+                self.assertFalse(self.call(self.start, request).success)
+                self.error_codes = dict.fromkeys(self.groups, 0xF101)
+                self.spin(0.1)
+                self.assertTrue(all(j.stiffness == 0 for j in self.commands[-1].joints))
+
+    def test_allowed_warning_does_not_bypass_other_feedback_checks(self):
+        request = SetDefaultPosition.Request(default_position=self.q)
+        self.error_codes = dict.fromkeys(self.groups, 0x7310)
+        self.group_states["leg"] = 1
+        self.spin(0.1)
+        self.assertFalse(self.call(self.start, request).success)
+        self.group_states.clear()
+        for velocity in (float("nan"), 1000.0):
+            self.feedback_velocity = velocity
+            self.spin(0.1)
+            self.assertFalse(self.call(self.start, request).success)
 
     def test_rearm_uses_measured_pose_and_discards_old_commands(self):
         self.assertTrue(self.call(self.start, SetDefaultPosition.Request(default_position=self.q)).success)

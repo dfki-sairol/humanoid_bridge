@@ -97,6 +97,17 @@ with Ethernet disconnected, using the host route and explicit discovery peer.
 This does not validate walking or control performance over Wi-Fi. Bridge startup
 requests `Develop_MC`.
 
+### X2 joint warnings
+
+Per AgiBot's log review, the C++ bridge and Python client accept joint codes
+`0xF100` (positive brake zone), `0xF101` (negative brake zone), and `0x7310`
+(overspeed warning) without interrupting control. The original codes remain in
+the HAL state topics. All other nonzero codes, including encoder communication
+error `0x7001`, still reject feedback even if intermittent. Group faults, invalid
+numeric values, measured velocity limits and feedback timeouts remain checked.
+Rebuild/source the X2 workspace and restart both bridge and deployment client
+to use the updated handling.
+
 ### X2 stop and rearm
 
 The X2 `/stop_control` service releases posture holding and keeps publishing

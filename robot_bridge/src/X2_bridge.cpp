@@ -761,7 +761,12 @@ bool sairol_bridge::X2Bridge::checkJointStateMessage_(aimdk_msgs::msg::JointStat
         const bool numeric_valid = std::isfinite(joint.position) && std::abs(joint.position) <= max_value &&
                                    std::isfinite(joint.velocity) && std::abs(joint.velocity) <= max_value &&
                                    std::isfinite(joint.effort) && std::abs(joint.effort) <= max_value;
-        if (joint.error_code != 0 || !numeric_valid)
+        // AgiBot confirmed brake-zone and overspeed codes are non-fatal warnings.
+        // Keep this allowlist aligned with RobotClient and the deployment adapter.
+        // Encoder communication (0x7001) and all other nonzero codes still reject feedback.
+        const bool blocking_error = joint.error_code != 0 && joint.error_code != 0xF100 &&
+                                    joint.error_code != 0xF101 && joint.error_code != 0x7310;
+        if (blocking_error || !numeric_valid)
         {
             const auto raw_code = static_cast<unsigned>(joint.error_code);
             RCLCPP_ERROR(nh->get_logger(),
