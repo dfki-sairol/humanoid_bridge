@@ -70,13 +70,16 @@ class RearmTest(unittest.TestCase):
         self.group_states = {}
         self.feedback_velocity = 0.0
         self.commands = []
+        self.group_commands = {"leg": self.commands, "waist": [], "arm": [], "head": []}
         self.groups = {}
+        self.command_subscriptions = []
         for group, start, end in (("leg", 0, 12), ("waist", 12, 15), ("arm", 15, 29), ("head", 29, 30)):
             pub = self.node.create_publisher(JointStateArray, f"/aima/hal/joint/{group}/state", qos_profile_sensor_data)
             self.groups[group] = (pub, start, end)
+            self.command_subscriptions.append(self.node.create_subscription(
+                JointCommandArray, f"/aima/hal/joint/{group}/command",
+                self.group_commands[group].append, qos_profile_sensor_data))
         self.imu_pub = self.node.create_publisher(Imu, "/aima/hal/imu/torso/state", qos_profile_sensor_data)
-        self.sub = self.node.create_subscription(JointCommandArray, "/aima/hal/joint/leg/command",
-                                                 self.commands.append, qos_profile_sensor_data)
         self.server = self.node.create_service(GetSystemState, "/aimdk_5Fmsgs/srv/GetSystemState", self.mode)
         self.timer = self.node.create_timer(0.01, self.publish)
         self.start = self.node.create_client(SetDefaultPosition, "/start_control")
@@ -220,12 +223,15 @@ class RearmTest(unittest.TestCase):
 
     def test_rejected_rearm_keeps_damping(self):
         self.assertTrue(self.call(self.stop, Trigger.Request()).success)
-        bad_targets = ([0.0], [float("nan")] * 30, [100.0] * 30)
+        bad_targets = ([0.0], [float("nan")] * 30, [float("inf")] * 30)
         for target in bad_targets:
             reply = self.call(self.start, SetDefaultPosition.Request(default_position=target))
             self.assertFalse(reply.success)
-        reply = self.call(self.start, SetDefaultPosition.Request(default_position=self.q, default_kp=[999.0] * 30))
-        self.assertFalse(reply.success)
+        for field in ("default_kp", "default_kd"):
+            for value in (float("nan"), float("inf")):
+                reply = self.call(self.start, SetDefaultPosition.Request(
+                    default_position=self.q, **{field: [value] * 30}))
+                self.assertFalse(reply.success)
         self.feedback = False
         self.spin(0.3)
         self.assertFalse(self.call(self.start, SetDefaultPosition.Request(default_position=self.q)).success)
@@ -236,6 +242,43 @@ class RearmTest(unittest.TestCase):
         # Fresh feedback alone cannot restart motion.
         self.assertTrue(all(j.stiffness == 0 for j in self.commands[-1].joints))
         self.assertTrue(self.call(self.start, SetDefaultPosition.Request(default_position=self.q)).success)
+
+    def test_all_joint_position_limits_warn_without_rejecting_start(self):
+        target = [self.config[name]["q_max"] + 0.01 for name in self.config["joint_names"]]
+        self.q = [self.config[name]["q_min"] - 0.01 for name in self.config["joint_names"]]
+        self.spin(0.1)
+        reply = self.call(self.start, SetDefaultPosition.Request(default_position=target))
+        self.assertTrue(reply.success, reply.message)
+        self.spin(self.config["duration"] + 0.15)
+        for group, (_, start, end) in self.groups.items():
+            for offset, index in enumerate(range(start, end)):
+                joint = self.group_commands[group][-1].joints[offset]
+                self.assertAlmostEqual(joint.position, target[index], places=5)
+                self.assertGreater(joint.stiffness, 0)
+        log = os.pread(self.log.fileno(), 1000000, 0).decode()
+        self.assertIn("[WARN]", log)
+        for index in range(30):
+            self.assertIn(f"X2 start posture warning at joint {index}:", log)
+
+    def test_all_joint_gain_limits_warn_and_clip_without_rejecting_start(self):
+        for requested_gain in (999.0, -1.0):
+            reply = self.call(self.start, SetDefaultPosition.Request(
+                default_position=self.q, default_kp=[requested_gain] * 30,
+                default_kd=[requested_gain] * 30))
+            self.assertTrue(reply.success, reply.message)
+            self.spin(self.config["duration"] + 0.15)
+            for group, (_, start, end) in self.groups.items():
+                for offset, index in enumerate(range(start, end)):
+                    joint = self.group_commands[group][-1].joints[offset]
+                    config = self.config[self.config["joint_names"][index]]
+                    limbs = "lower_limbs" if config["if_strong_joint"] else "upper_limbs"
+                    bound = "max" if requested_gain > 0 else "min"
+                    self.assertAlmostEqual(joint.stiffness, self.config[f"{limbs}_kp_{bound}"], places=5)
+                    self.assertAlmostEqual(joint.damping, self.config[f"{limbs}_kd_{bound}"], places=5)
+            self.assertTrue(self.call(self.stop, Trigger.Request()).success)
+        log = os.pread(self.log.fileno(), 1000000, 0).decode()
+        for index in range(30):
+            self.assertIn(f"X2 start gain warning at joint {index}:", log)
 
     def test_watchdog_stop_requires_new_start(self):
         self.assertTrue(self.call(self.start, SetDefaultPosition.Request(default_position=self.q)).success)

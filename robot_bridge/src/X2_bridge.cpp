@@ -185,7 +185,7 @@ sairol_bridge::X2Bridge::X2Bridge(rclcpp::Node::SharedPtr node) : BridgeCore(nod
             response->success = initControl_(command);
             response->message = response->success
                 ? "X2 control started from measured posture."
-                : "X2 start rejected: check feedback, joint limits, gains and command ownership; damping remains active if stopped.";
+                : "X2 start rejected: check feedback, finite command values and command ownership; damping remains active if stopped.";
         });
 
     readyPositionService_.reset();
@@ -653,19 +653,35 @@ bool sairol_bridge::X2Bridge::initControl_(bridge_interface::msg::RobotCmd defau
     }
     for (int i = 0; i < numJoint_; ++i)
     {
-        const auto &cmd = default_cmd.motor_cmd[i];
+        auto &cmd = default_cmd.motor_cmd[i];
         const auto &joint = joints_[i];
         const double kp_min = joint.if_strong_joint ? lower_limbs_kp_min_ : upper_limbs_kp_min_;
         const double kp_max = joint.if_strong_joint ? lower_limbs_kp_max_ : upper_limbs_kp_max_;
         const double kd_min = joint.if_strong_joint ? lower_limbs_kd_min_ : upper_limbs_kd_min_;
         const double kd_max = joint.if_strong_joint ? lower_limbs_kd_max_ : upper_limbs_kd_max_;
-        if (!std::isfinite(cmd.q) || !std::isfinite(cmd.kp) || !std::isfinite(cmd.kd) ||
-            cmd.q < joint.q_min || cmd.q > joint.q_max ||
-            currentState_.motor_state[i].q < joint.q_min || currentState_.motor_state[i].q > joint.q_max ||
-            cmd.kp < kp_min || cmd.kp > kp_max || cmd.kd < kd_min || cmd.kd > kd_max)
+        if (!std::isfinite(cmd.q) || !std::isfinite(cmd.kp) || !std::isfinite(cmd.kd))
         {
-            RCLCPP_ERROR(nh->get_logger(), "X2 start rejected: invalid posture or gains at joint %d.", i);
+            RCLCPP_ERROR(nh->get_logger(), "X2 start rejected: non-finite target or gains at joint %d.", i);
             return false;
+        }
+        const double measured_q = currentState_.motor_state[i].q;
+        if (cmd.q < joint.q_min || cmd.q > joint.q_max ||
+            measured_q < joint.q_min || measured_q > joint.q_max)
+        {
+            RCLCPP_WARN(nh->get_logger(),
+                        "X2 start posture warning at joint %d: measured=%.6f target=%.6f "
+                        "range=[%.6f, %.6f] rad; continuing from measured posture.",
+                        i, measured_q, cmd.q, joint.q_min, joint.q_max);
+        }
+        if (cmd.kp < kp_min || cmd.kp > kp_max || cmd.kd < kd_min || cmd.kd > kd_max)
+        {
+            RCLCPP_WARN(nh->get_logger(),
+                        "X2 start gain warning at joint %d: kp=%.6f range=[%.6f, %.6f] "
+                        "kd=%.6f range=[%.6f, %.6f]; clipping gains and continuing.",
+                        i, cmd.kp, kp_min, kp_max, cmd.kd, kd_min, kd_max);
+            // Match normal /robot_cmd gain clipping without rejecting the start.
+            cmd.kp = std::clamp<double>(cmd.kp, kp_min, kp_max);
+            cmd.kd = std::clamp<double>(cmd.kd, kd_min, kd_max);
         }
     }
     // Discard pre-stop interpolation, velocity and feed-forward torque. The

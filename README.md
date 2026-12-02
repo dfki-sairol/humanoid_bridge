@@ -113,8 +113,12 @@ to use the updated handling.
 The X2 `/stop_control` service releases posture holding and keeps publishing
 damping commands. It does not exit `Develop_MC` or confirm a physical stop.
 A new `/start_control` request can rearm the same bridge process after checking
-fresh feedback, posture, gains and command ownership. The transition starts at
+fresh feedback, finite command values and command ownership. The transition starts at
 the measured posture and discards the previous command's velocity and torque.
+For all X2 joints, measured or requested positions outside the configured range
+produce a warning without rejecting the start or clamping the target. Finite gains
+outside the configured envelope also warn and are clipped, as with `/robot_cmd`.
+Warnings include actual values and limits. NaN/Inf values still reject the start.
 Rejected starts leave damping active. State faults and command timeouts also
 require a new explicit start; feedback recovery alone never resumes motion.
 Ready/zero-position services cannot rearm a stopped X2.
